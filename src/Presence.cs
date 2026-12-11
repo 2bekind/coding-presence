@@ -7,11 +7,15 @@ using Microsoft.Win32;
 using System.IO;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
+using System.Reflection;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
+
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
 
 sealed class Presence : ApplicationContext
 {
@@ -45,6 +49,8 @@ sealed class Presence : ApplicationContext
     readonly EventWaitHandle quitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\CodingPresence.Quit");
     readonly Rpc rpc = new Rpc();
     bool enabled = !File.Exists(Disabled), updating, quitting;
+    readonly SessionClock clock = new SessionClock(Path.Combine(Data, "session-clock.txt"));
+    object lastActivity;
     string published;
     DateTime refreshed;
 
@@ -148,6 +154,10 @@ sealed class Presence : ApplicationContext
             if (enabled) File.WriteAllText(Disabled, "");
             else File.Delete(Disabled);
             enabled = !enabled;
+            lock (clock) {
+                clock.Reset(enabled ? DateTimeOffset.UtcNow.ToUnixTimeSeconds() : 0);
+                lastActivity = null;
+            }
             Label();
             Update();
         } catch (IOException) {}
@@ -167,7 +177,8 @@ sealed class Presence : ApplicationContext
         bool active = enabled && !quitting;
         try {
             await Task.Run(() => {
-                var payload = active ? CurrentActivity() : null;
+                object payload;
+                lock (clock) payload = active ? CurrentActivity() : null;
                 var key = payload == null ? null : Json.Serialize(payload);
                 if (key == published && refreshed != default(DateTime) && (key == null || (rpc.Connected && DateTime.UtcNow - refreshed < TimeSpan.FromMinutes(1)))) return;
                 if (payload == null) {
@@ -220,23 +231,38 @@ sealed class Presence : ApplicationContext
         return earliest == long.MaxValue ? 0 : earliest;
     }
 
-    static object CurrentActivity()
+    object CurrentActivity()
     {
         var codex = AppStart("ChatGPT", "\\WindowsApps\\OpenAI.Codex_");
         var openCode = AppStart("OpenCode", "\\Programs\\ai.opencode.desktop\\");
+        long start = clock.Observe(codex, openCode, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        if (codex == 0 && openCode == 0) return start == 0 ? null : lastActivity;
         string codexModel = null, openModel = null;
+        WorkState codexWork = null, openWork = null;
         if (codex != 0) {
             var root = Path.Combine(Home, ".codex");
             var history = new Uri(Path.Combine(root, "thread_history_1.sqlite")).AbsoluteUri + "?mode=ro";
-            var sql = "select distinct t.model from threads t join hist.thread_turns x on t.id=x.thread_id " +
-                "where t.archived=0 and t.attached_thread_parent_id is null and x.status='inProgress' and x.completed_at is null and x.started_at>=" + codex + " limit 2";
-            codexModel = ModelLabel(CodexModels, Database.One(Path.Combine(root, "state_5.sqlite"),
-                "attach database '" + history.Replace("'", "''") + "' as hist", sql));
+            var shared = " from threads t join hist.thread_turns x on t.id=x.thread_id " +
+                "where t.archived=0 and t.attached_thread_parent_id is null and x.started_at>=" + codex;
+            var busy = "x.status='inProgress' and x.completed_at is null";
+            var path = Path.Combine(root, "state_5.sqlite");
+            var attach = "attach database '" + history.Replace("'", "''") + "' as hist";
+            codexWork = WorkState.Parse(Database.One(path, attach,
+                "select printf('%d,%d', coalesce(max(coalesce(x.completed_at,x.started_at))*1000,0), coalesce(max(case when " + busy + " then 1 else 0 end),0))" + shared));
+            if (codexWork != null && codexWork.Active) {
+                codexModel = ModelLabel(CodexModels, Database.One(path, attach,
+                    "select distinct t.model" + shared + " and " + busy + " limit 2"));
+            }
         }
         if (openCode != 0) {
-            var sql = "select distinct model from session_v2 where parent_id is null and time_archived is null " +
-                "and time_busy>coalesce(time_idle,0) and time_busy>=" + (openCode * 1000) + " and model is not null limit 2";
-            var model = Database.One(Path.Combine(Home, ".local", "share", "opencode", "opencode.db"), null, sql);
+            var shared = " from session_v2 where parent_id is null and time_archived is null and time_busy>=" + (openCode * 1000);
+            var busy = "time_busy>coalesce(time_idle,0)";
+            var path = Path.Combine(Home, ".local", "share", "opencode", "opencode.db");
+            openWork = WorkState.Parse(Database.One(path, null,
+                "select printf('%d,%d', coalesce(max(max(time_busy,coalesce(time_idle,0))),0), coalesce(max(case when " + busy + " then 1 else 0 end),0))" + shared));
+            var model = openWork != null && openWork.Active
+                ? Database.One(path, null, "select distinct model" + shared + " and " + busy + " and model is not null limit 2")
+                : null;
             if (model != null) {
                 try {
                     var fields = Json.Deserialize<Dictionary<string, string>>(model);
@@ -246,7 +272,8 @@ sealed class Presence : ApplicationContext
                 catch (InvalidOperationException) {}
             }
         }
-        return Activity(codex, openCode, codexModel, openModel);
+        lastActivity = Activity(codex, openCode, codexWork, openWork, codexModel, openModel, start);
+        return lastActivity;
     }
 
     static string ModelLabel(Dictionary<string, string> names, string key)
@@ -255,29 +282,65 @@ sealed class Presence : ApplicationContext
         return key != null && names.TryGetValue(key, out label) ? label : null;
     }
 
-    internal static object Activity(long codexStarted, long openCodeStarted, string codexModel, string openModel)
+    internal sealed class WorkState
+    {
+        internal readonly long Last;
+        internal readonly bool Active;
+
+        internal WorkState(long last, bool active)
+        {
+            Last = last;
+            Active = active;
+        }
+
+        internal static WorkState Parse(string value)
+        {
+            if (value == null) return null;
+            string[] fields = value.Split(',');
+            long last;
+            return fields.Length == 2 && long.TryParse(fields[0], out last)
+                ? new WorkState(last, fields[1] == "1") : null;
+        }
+    }
+
+    internal static object Activity(long codexStarted, long openCodeStarted, WorkState codexWork, WorkState openWork,
+        string codexModel, string openModel, long startedAt)
     {
         bool codex = codexStarted > 0, openCode = openCodeStarted > 0;
         if (!codex && !openCode) return null;
-        long startedAt = codex && openCode ? Math.Min(codexStarted, openCodeStarted) : Math.Max(codexStarted, openCodeStarted);
-        bool openCodePrimary = openCode && (!codex || (openModel != null && codexModel == null));
+        bool codexActive = codexWork != null && codexWork.Active;
+        bool openActive = openWork != null && openWork.Active;
+        bool idle = (!codex || (codexWork != null && !codexActive)) && (!openCode || (openWork != null && !openActive));
+        long codexLast = codexWork == null ? 0 : codexWork.Last;
+        long openLast = openWork == null ? 0 : openWork.Last;
+        bool openCodePrimary = openCode && (!codex || (openActive != codexActive ? openActive : openLast > codexLast));
         var assets = new Dictionary<string, string> { { "large_image", openCodePrimary ? OpenCodeIcon : CodexIcon } };
         if (codex && openCode) assets["small_image"] = openCodePrimary ? CodexIcon : OpenCodeIcon;
         var activity = new Dictionary<string, object> {
-            { "name", codex && openCode ? (openCodePrimary ? "OpenCode & Codex" : "Codex & OpenCode") : codex ? "Codex" : "OpenCode" },
+            { "name", idle ? "Coding After Hours" : codex && openCode ? (openCodePrimary ? "OpenCode & Codex" : "Codex & OpenCode") : codex ? "Codex" : "OpenCode" },
             { "type", 0 }, { "assets", assets }, { "timestamps", new { start = startedAt } }
         };
         if (!codex) codexModel = null;
         if (!openCode) openModel = null;
         var models = codexModel == null ? openModel : openModel == null ? codexModel : codexModel + " + " + openModel;
-        if (models != null) activity["details"] = "Collaborating with: " + models;
+        if (idle) activity["details"] = "All agents are asleep…";
+        else if (models != null) activity["details"] = "Collaborating with: " + models;
         return activity;
     }
 
     internal sealed class Rpc
     {
         NamedPipeClientStream pipe;
-        internal bool Connected { get { return pipe != null && pipe.IsConnected; } }
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool PeekNamedPipe(Microsoft.Win32.SafeHandles.SafePipeHandle handle, IntPtr buffer, uint size,
+            IntPtr read, IntPtr available, IntPtr left);
+
+        internal bool Connected {
+            get {
+                return pipe != null && pipe.IsConnected &&
+                    PeekNamedPipe(pipe.SafePipeHandle, IntPtr.Zero, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            }
+        }
 
         internal bool Set(object activity)
         {
@@ -350,6 +413,62 @@ sealed class Presence : ApplicationContext
             }
             return buffer;
         }
+    }
+}
+
+internal sealed class SessionClock
+{
+    readonly string file;
+    long start, lastSeen, savedAt, missingSince, floor;
+
+    internal SessionClock(string file)
+    {
+        this.file = file;
+        try {
+            var fields = File.ReadAllText(file).Split(',');
+            if (fields.Length != 3 || !long.TryParse(fields[0], out start) ||
+                !long.TryParse(fields[1], out lastSeen) || !long.TryParse(fields[2], out floor) ||
+                start < 0 || lastSeen < start || floor < 0) start = lastSeen = floor = 0;
+        } catch (IOException) {}
+          catch (UnauthorizedAccessException) {}
+        savedAt = lastSeen;
+    }
+
+    internal long Observe(long codex, long openCode, long now)
+    {
+        if (codex == 0 && openCode == 0) {
+            if (missingSince == 0) missingSince = now;
+            if (start != 0 && now - missingSince >= 15) Reset(0);
+            return start;
+        }
+
+        long first = codex != 0 && openCode != 0 ? Math.Min(codex, openCode) : Math.Max(codex, openCode);
+        bool newSession = start == 0 || start > now ||
+            (first > lastSeen + 30 && (missingSince == 0 || now - missingSince >= 15));
+        if (newSession) start = Math.Min(now, Math.Max(first, floor));
+        missingSince = 0;
+        lastSeen = now;
+        if (newSession || now - savedAt >= 30) Save();
+        return start;
+    }
+
+    internal void Reset(long newFloor)
+    {
+        start = lastSeen = missingSince = 0;
+        floor = newFloor;
+        Save();
+    }
+
+    void Save()
+    {
+        try {
+            string staged = file + ".next";
+            File.WriteAllText(staged, string.Join(",", new[] { start, lastSeen, floor }));
+            if (File.Exists(file)) File.Replace(staged, file, null);
+            else File.Move(staged, file);
+            savedAt = lastSeen;
+        } catch (IOException) {}
+          catch (UnauthorizedAccessException) {}
     }
 }
 
