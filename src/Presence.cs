@@ -14,8 +14,8 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyVersion("1.0.2.0")]
+[assembly: AssemblyFileVersion("1.0.2.0")]
 
 sealed class Presence : ApplicationContext
 {
@@ -251,8 +251,12 @@ sealed class Presence : ApplicationContext
             codexWork = WorkState.Parse(Database.One(path, attach,
                 "select printf('%d,%d', coalesce(max(coalesce(x.completed_at,x.started_at))*1000,0), coalesce(max(case when " + busy + " then 1 else 0 end),0))" + shared));
             if (codexWork != null && codexWork.Active) {
-                codexModel = ModelLabel(CodexModels, Database.One(path, attach,
-                    "select distinct t.model" + shared + " and " + busy + " limit 2"));
+                var model = Database.One(path, attach,
+                    "select distinct t.model || '|' || coalesce(t.reasoning_effort,'')" + shared + " and " + busy + " limit 2");
+                if (model != null) {
+                    var fields = model.Split('|');
+                    codexModel = WithEffort(ModelLabel(CodexModels, fields[0]), fields.Length == 2 ? fields[1] : null);
+                }
             }
         }
         if (openCode != 0) {
@@ -269,12 +273,25 @@ sealed class Presence : ApplicationContext
                     var fields = Json.Deserialize<Dictionary<string, string>>(model);
                     if (fields.ContainsKey("providerID") && fields.ContainsKey("id"))
                         openModel = ModelLabel(OpenModels, fields["providerID"] + "/" + fields["id"]);
+                    string variant;
+                    if (fields.TryGetValue("variant", out variant))
+                        openModel = WithEffort(openModel, variant == "fast" && openModel == "Qwen4" ? "low" : variant);
                 } catch (ArgumentException) {}
                 catch (InvalidOperationException) {}
             }
         }
         lastActivity = Activity(codex, openCode, codexWork, openWork, codexModel, openModel, start, now.ToUnixTimeMilliseconds());
         return lastActivity;
+    }
+
+    internal static string WithEffort(string model, string effort)
+    {
+        if (model == null) return null;
+        switch (effort) {
+            case "minimal": case "low": case "medium": case "high": case "xhigh": case "max": case "ultra":
+                return model + " · " + effort;
+            default: return model;
+        }
     }
 
     static string ModelLabel(Dictionary<string, string> names, string key)
