@@ -235,7 +235,8 @@ sealed class Presence : ApplicationContext
     {
         var codex = AppStart("ChatGPT", "\\WindowsApps\\OpenAI.Codex_");
         var openCode = AppStart("OpenCode", "\\Programs\\ai.opencode.desktop\\");
-        long start = clock.Observe(codex, openCode, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        var now = DateTimeOffset.UtcNow;
+        long start = clock.Observe(codex, openCode, now.ToUnixTimeSeconds());
         if (codex == 0 && openCode == 0) return start == 0 ? null : lastActivity;
         string codexModel = null, openModel = null;
         WorkState codexWork = null, openWork = null;
@@ -272,7 +273,7 @@ sealed class Presence : ApplicationContext
                 catch (InvalidOperationException) {}
             }
         }
-        lastActivity = Activity(codex, openCode, codexWork, openWork, codexModel, openModel, start);
+        lastActivity = Activity(codex, openCode, codexWork, openWork, codexModel, openModel, start, now.ToUnixTimeMilliseconds());
         return lastActivity;
     }
 
@@ -304,15 +305,17 @@ sealed class Presence : ApplicationContext
     }
 
     internal static object Activity(long codexStarted, long openCodeStarted, WorkState codexWork, WorkState openWork,
-        string codexModel, string openModel, long startedAt)
+        string codexModel, string openModel, long startedAt, long nowMilliseconds)
     {
         bool codex = codexStarted > 0, openCode = openCodeStarted > 0;
         if (!codex && !openCode) return null;
         bool codexActive = codexWork != null && codexWork.Active;
         bool openActive = openWork != null && openWork.Active;
-        bool idle = (!codex || (codexWork != null && !codexActive)) && (!openCode || (openWork != null && !openActive));
+        bool noAgentsWorking = (!codex || (codexWork != null && !codexActive)) && (!openCode || (openWork != null && !openActive));
         long codexLast = codexWork == null ? 0 : codexWork.Last;
         long openLast = openWork == null ? 0 : openWork.Last;
+        long lastActivityAt = Math.Max(Math.Max(codexLast, openLast), Math.Max(codexStarted, openCodeStarted) * 1000);
+        bool idle = noAgentsWorking && nowMilliseconds - lastActivityAt >= 15 * 60 * 1000;
         bool openCodePrimary = openCode && (!codex || (openActive != codexActive ? openActive : openLast > codexLast));
         var assets = new Dictionary<string, string> { { "large_image", openCodePrimary ? OpenCodeIcon : CodexIcon } };
         if (codex && openCode) assets["small_image"] = openCodePrimary ? CodexIcon : OpenCodeIcon;

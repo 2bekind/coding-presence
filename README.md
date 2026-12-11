@@ -10,7 +10,7 @@ Discord Rich Presence for Codex and OpenCode on Windows.
 
 1. Download and run the executable. Look for the black Coding Presence icon with the white mark in the Windows notification area.
 2. Left-click the icon to toggle sharing. Right-click for **Language**, **Start with Windows**, or **Quit**.
-3. Open apps supply the icons. The active app takes priority, followed by whichever worked most recently. When the open apps are idle, Discord shows **Coding After Hours**. The timer starts with the first coding app and survives Discord and tray restarts while that session continues. Turning off sharing or closing both apps ends the session. Discord clears the activity when both apps close.
+3. Open apps supply the icons. The active app takes priority, followed by whichever worked most recently. After 15 minutes of inactivity in the open apps, Discord shows **Coding After Hours**. The timer starts with the first coding app and survives Discord and tray restarts while that session continues. Turning off sharing or closing both apps ends the session. Discord clears the activity when both apps close.
 
 Runs in one tray process. Uses the local Discord desktop client and published app icons. Reads model and activity fields from the apps' local databases in read-only mode. Shares recognized model names and the display timer. Requires no account token and sends no chat contents, prompts, project names or file paths.
 
