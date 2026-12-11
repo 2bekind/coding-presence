@@ -1,4 +1,4 @@
-<img src="assets/icon.png" alt="" width="64" align="left">
+<img src="assets/coding-presence-mark.png" alt="" width="64" align="left">
 
 # Coding Presence
 
@@ -8,7 +8,7 @@ Discord Rich Presence for Codex and OpenCode on Windows.
 
 ## Usage
 
-1. Download and run the executable. Look for the black **C** in the Windows notification area.
+1. Download and run the executable. Look for the black Coding Presence icon with the white mark in the Windows notification area.
 2. Left-click the icon to toggle sharing. Right-click for **Language**, **Start with Windows**, or **Quit**.
 3. With both coding apps open, the active app goes first and uses the large icon. The timer stays continuous while either app remains open. Discord clears the activity when both apps close.
 
@@ -28,7 +28,7 @@ Build locally with PowerShell using the system C# compiler.
 
 ## Русский
 
-Coding Presence показывает в Discord, какое приложение открыто и с какой моделью идёт работа. Левый клик по **C** в трее включает или выключает публикацию. Правый клик открывает меню языка, автозапуска и выхода. Когда закрыты оба приложения, статус очищается. Если точное имя модели неизвестно, строка модели пропускается.
+Coding Presence показывает в Discord, какое приложение открыто и с какой моделью идёт работа. Левый клик по значку Coding Presence в трее включает или выключает публикацию. Правый клик открывает меню языка, автозапуска и выхода. Когда закрыты оба приложения, статус очищается. Если точное имя модели неизвестно, строка модели пропускается.
 
 [Скачать Windows x64](https://github.com/2bekind/coding-presence/releases/latest/download/CodingPresence.Windows.x64.exe) · [Скачать Windows x86](https://github.com/2bekind/coding-presence/releases/latest/download/CodingPresence.Windows.x86.exe) · [Сообщить об ошибке](https://github.com/2bekind/coding-presence/issues/new/choose) · [Поддержать разработку](https://github.com/2bekind/codex-switch#support-with-usdt)
 
