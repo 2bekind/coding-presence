@@ -1,0 +1,8 @@
+/dist/
+*.user
+*.suo
+*.sqlite*
+*.db*
+status.txt
+disabled
+language
