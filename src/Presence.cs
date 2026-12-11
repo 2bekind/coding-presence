@@ -47,7 +47,6 @@ sealed class Presence : ApplicationContext
     bool enabled = !File.Exists(Disabled), updating, quitting;
     string published;
     DateTime refreshed;
-    long startedAt;
 
     [STAThread]
     static void Main(string[] args)
@@ -168,8 +167,7 @@ sealed class Presence : ApplicationContext
         bool active = enabled && !quitting;
         try {
             await Task.Run(() => {
-                var payload = active ? CurrentActivity(ref startedAt) : null;
-                if (payload == null) startedAt = 0;
+                var payload = active ? CurrentActivity() : null;
                 var key = payload == null ? null : Json.Serialize(payload);
                 if (key == published && refreshed != default(DateTime) && (key == null || (rpc.Connected && DateTime.UtcNow - refreshed < TimeSpan.FromMinutes(1)))) return;
                 if (payload == null) {
@@ -222,7 +220,7 @@ sealed class Presence : ApplicationContext
         return earliest == long.MaxValue ? 0 : earliest;
     }
 
-    static object CurrentActivity(ref long startedAt)
+    static object CurrentActivity()
     {
         var codex = AppStart("ChatGPT", "\\WindowsApps\\OpenAI.Codex_");
         var openCode = AppStart("OpenCode", "\\Programs\\ai.opencode.desktop\\");
@@ -248,9 +246,7 @@ sealed class Presence : ApplicationContext
                 catch (InvalidOperationException) {}
             }
         }
-        if (codex == 0 && openCode == 0) return null;
-        if (startedAt == 0) startedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        return Activity(codex != 0, openCode != 0, codexModel, openModel, startedAt);
+        return Activity(codex, openCode, codexModel, openModel);
     }
 
     static string ModelLabel(Dictionary<string, string> names, string key)
@@ -259,9 +255,11 @@ sealed class Presence : ApplicationContext
         return key != null && names.TryGetValue(key, out label) ? label : null;
     }
 
-    internal static object Activity(bool codex, bool openCode, string codexModel, string openModel, long startedAt)
+    internal static object Activity(long codexStarted, long openCodeStarted, string codexModel, string openModel)
     {
+        bool codex = codexStarted > 0, openCode = openCodeStarted > 0;
         if (!codex && !openCode) return null;
+        long startedAt = codex && openCode ? Math.Min(codexStarted, openCodeStarted) : Math.Max(codexStarted, openCodeStarted);
         bool openCodePrimary = openCode && (!codex || (openModel != null && codexModel == null));
         var assets = new Dictionary<string, string> { { "large_image", openCodePrimary ? OpenCodeIcon : CodexIcon } };
         if (codex && openCode) assets["small_image"] = openCodePrimary ? CodexIcon : OpenCodeIcon;
