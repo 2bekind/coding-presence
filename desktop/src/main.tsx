@@ -100,6 +100,11 @@ function App(){
   return()=>{stopped=true;clearInterval(interval);void unlisten.then(fn=>fn());window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus);window.removeEventListener('keydown',key);};
  },[]);
  useEffect(()=>{document.documentElement.lang=s?.language??'en';document.documentElement.classList.toggle('tray-root',tray);},[s?.language]);
+ useEffect(()=>{
+  if(!tray)void invoke<boolean>('sidebar_mica').then(enabled=>{
+   document.documentElement.classList.toggle('mica',enabled);
+  }).catch(()=>{});
+ },[]);
  const ids=Object.keys(s?.Models??{});const id=ids.includes(model)?model:ids[0];const badges=id?s?.Personal[id]??[]:[];
  const settings=(key:string,value:boolean)=>void call('settings',{key,value:!value});
  const rowSwitch=(name:string,hint:string,value:boolean,fn:()=>void)=><div className="setting"><div><strong>{name}</strong>{hint&&<p>{hint}</p>}</div><Switch label={name} value={value} toggle={fn}/></div>;

@@ -74,8 +74,8 @@ sealed partial class Presence
     internal static readonly Color Black = Color.FromArgb(8,8,8), Surface = Color.FromArgb(17,17,17),
         Hover = Color.FromArgb(25,25,25), Border = Color.FromArgb(37,37,37),
         Ink = Color.FromArgb(242,242,242), Muted = Color.FromArgb(144,144,144);
-    static readonly Font Body = new Font("Arial", 9);
-    static readonly Font Heading = new Font("Arial", 12, FontStyle.Bold);
+    static readonly Font Body = new Font("Segoe UI", 9);
+    static readonly Font Heading = new Font("Segoe UI", 12, FontStyle.Bold);
     static readonly Padding Space = new Padding(12);
 
     sealed class BlackMenu : ToolStripProfessionalRenderer

@@ -14,6 +14,7 @@ try {
     $dist = Join-Path $root 'dist\CodingPresence-Desktop'
     New-Item -ItemType Directory -Force $dist | Out-Null
     Copy-Item node_modules/@phosphor-icons/react/LICENSE (Join-Path $dist 'LICENSE-Phosphor.txt') -Force
+    Copy-Item src/fonts/LICENSE-Inter.txt (Join-Path $dist 'LICENSE-Inter.txt') -Force
     Copy-Item src-tauri/target/release/coding-presence.exe (Join-Path $dist 'CodingPresence.exe') -Force
     Copy-Item (Join-Path $root 'dist\CodingPresence.Windows.x64.exe') (Join-Path $dist 'CodingPresence.Engine.exe') -Force
 } finally {

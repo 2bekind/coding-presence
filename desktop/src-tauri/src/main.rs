@@ -6,6 +6,31 @@ use std::{io::{BufRead, BufReader, Write}, os::windows::process::CommandExt,
 use tauri::{Manager, PhysicalPosition, PhysicalSize, WindowEvent, WebviewWindow,
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}};
 
+struct SidebarMica(bool);
+
+#[repr(C)]
+struct Margins {
+    left: i32,
+    right: i32,
+    top: i32,
+    bottom: i32,
+}
+
+#[link(name = "dwmapi")]
+extern "system" {
+    fn DwmExtendFrameIntoClientArea(hwnd: *mut std::ffi::c_void, margins: *const Margins) -> i32;
+}
+
+fn apply_sidebar_mica(window: &WebviewWindow) -> bool {
+    let Ok(hwnd) = window.hwnd() else { return false; };
+    if window_vibrancy::apply_mica(window, Some(true)).is_err() { return false; }
+    let margins = Margins { left: -1, right: -1, top: -1, bottom: -1 };
+    unsafe { DwmExtendFrameIntoClientArea(hwnd.0, &margins) >= 0 }
+}
+
+#[tauri::command]
+fn sidebar_mica(mica: tauri::State<'_, SidebarMica>) -> bool { mica.0 }
+
 struct Engine {
     child: Child,
     input: ChildStdin,
@@ -100,7 +125,7 @@ fn popup(window: &WebviewWindow, at: PhysicalPosition<f64>) {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
-        .invoke_handler(tauri::generate_handler![engine, open_page, exit_app])
+        .invoke_handler(tauri::generate_handler![engine, open_page, exit_app, sidebar_mica])
         .on_window_event(|window, event| match event {
             WindowEvent::CloseRequested { api, .. } => { api.prevent_close(); let _ = window.hide(); }
             WindowEvent::Focused(false) if window.label() == "tray" => { let _ = window.hide(); }
@@ -108,6 +133,8 @@ fn main() {
         })
         .setup(|app| {
             app.manage(Mutex::new(Engine::start()?));
+            let mica = app.get_webview_window("main").as_ref().is_some_and(apply_sidebar_mica);
+            app.manage(SidebarMica(mica));
             TrayIconBuilder::with_id("presence").tooltip("Coding Presence")
                 .icon(app.default_window_icon().unwrap().clone())
                 .on_tray_icon_event(|tray, event| {
