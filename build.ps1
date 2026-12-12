@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
 if (!(Test-Path $compiler)) { throw 'Install .NET Framework 4.8 to build Coding Presence.' }
-$source = Join-Path $PSScriptRoot 'src\Presence.cs'
+$source = @(Get-ChildItem (Join-Path $PSScriptRoot 'src') -Filter '*.cs' | Select-Object -ExpandProperty FullName)
 $icon = Join-Path $PSScriptRoot 'assets\icon.ico'
 $dist = Join-Path $PSScriptRoot 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null

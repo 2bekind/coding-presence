@@ -14,10 +14,10 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-[assembly: AssemblyVersion("1.0.3.0")]
-[assembly: AssemblyFileVersion("1.0.3.0")]
+[assembly: AssemblyVersion("1.0.4.0")]
+[assembly: AssemblyFileVersion("1.0.4.0")]
 
-sealed class Presence : ApplicationContext
+sealed partial class Presence : ApplicationContext
 {
     const string AppId = "1580675948213444803";
     const string CodexIcon = "https://raw.githubusercontent.com/backnotprop/orchestrator/main/assets/providers/codex-icon-dark.png";
@@ -32,7 +32,7 @@ sealed class Presence : ApplicationContext
     static readonly int Pid = Process.GetCurrentProcess().Id;
     static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
     static readonly Dictionary<string, string> CodexModels = new Dictionary<string, string> {
-        {"gpt-6.2-sol", "Sol 6.2"}, {"gpt-6.2-astra", "Astra 6.2"}, {"gpt-6.1-terra", "Terra 6.1"},
+        {"gpt-6.3-astra", "Astra 6.3"}, {"gpt-6.2-sol", "Sol 6.2"}, {"gpt-6.2-astra", "Astra 6.2"}, {"gpt-6.1-terra", "Terra 6.1"},
         {"gpt-6.1-sol", "Sol 6.1"}, {"gpt-6-astra", "Astra 6"}, {"gpt-6-sol", "Sol 6"},
         {"gpt-6-luna", "Luna 6"}, {"gpt-5.6-luna", "Luna 5.6"}
     };
@@ -52,6 +52,7 @@ sealed class Presence : ApplicationContext
     readonly SessionClock clock = new SessionClock(Path.Combine(Data, "session-clock.txt"));
     object lastActivity;
     string published;
+    bool discordConnected;
     DateTime refreshed;
 
     [STAThread]
@@ -69,13 +70,13 @@ sealed class Presence : ApplicationContext
             if (!first) return;
             Directory.CreateDirectory(Data);
             Application.EnableVisualStyles();
-            Application.Run(new Presence());
+            Application.Run(new Presence(args.Length == 1 && args[0] == "--engine"));
         }
     }
 
-    Presence()
+    Presence(bool headless)
     {
-        var menu = new ContextMenuStrip();
+        var menu = BuildMenu();
         toggle = new ToolStripMenuItem();
         toggle.Click += (s, e) => Toggle();
         startup = new ToolStripMenuItem();
@@ -85,11 +86,11 @@ sealed class Presence : ApplicationContext
         russian = new ToolStripMenuItem("Русский", null, (s, e) => SetLanguage("ru"));
         language.DropDownItems.AddRange(new ToolStripItem[] { english, russian });
         quit = new ToolStripMenuItem("", null, (s, e) => Quit());
-        menu.Items.AddRange(new ToolStripItem[] { toggle, startup, language, new ToolStripSeparator(), quit });
+        PopulateMenu(menu);
         menu.Opening += (s, e) => Label();
         string savedLanguage = File.Exists(LanguageFile) ? File.ReadAllText(LanguageFile).Trim() : CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
         useRussian = savedLanguage == "ru";
-        icon = new NotifyIcon { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application, ContextMenuStrip = menu, Visible = true };
+        icon = new NotifyIcon { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application, ContextMenuStrip = menu, Visible = !headless };
         icon.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Toggle(); };
         timer.Tick += (s, e) => {
             if (quitEvent.WaitOne(0)) Quit();
@@ -97,6 +98,7 @@ sealed class Presence : ApplicationContext
             Update();
         };
         Label();
+        if (headless) StartBridge();
         timer.Start();
         Update();
     }
@@ -132,19 +134,31 @@ sealed class Presence : ApplicationContext
     static bool StartsWithWindows()
     {
         using (var key = Registry.CurrentUser.OpenSubKey(RunKey))
-            return key != null && key.GetValue(RunName) != null;
+            return File.Exists(StartupShortcut()) || (key != null && key.GetValue(RunName) != null);
+    }
+
+    static string StartupShortcut()
+    {
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Coding Presence.lnk");
     }
 
     void SetStartup()
     {
         try {
             using (var key = Registry.CurrentUser.CreateSubKey(RunKey)) {
-                if (key.GetValue(RunName) != null) key.DeleteValue(RunName, false);
-                else key.SetValue(RunName, "\"" + Application.ExecutablePath + "\"");
+                if (StartsWithWindows()) {
+                    File.Delete(StartupShortcut());
+                    key.DeleteValue(RunName, false);
+                }
+                else {
+                    var desktop = Environment.GetEnvironmentVariable("CODING_PRESENCE_DESKTOP");
+                    key.SetValue(RunName, desktop == null ? "\"" + Application.ExecutablePath + "\"" : "\"" + desktop + "\" --background");
+                }
             }
             Label();
         } catch (UnauthorizedAccessException) {}
         catch (System.Security.SecurityException) {}
+        catch (IOException) {}
     }
 
     void Toggle()
@@ -154,7 +168,7 @@ sealed class Presence : ApplicationContext
             if (enabled) File.WriteAllText(Disabled, "");
             else File.Delete(Disabled);
             enabled = !enabled;
-            lock (clock) {
+            lock (profile.Gate) {
                 clock.Reset(enabled ? DateTimeOffset.UtcNow.ToUnixTimeSeconds() : 0);
                 lastActivity = null;
             }
@@ -178,17 +192,24 @@ sealed class Presence : ApplicationContext
         try {
             await Task.Run(() => {
                 object payload;
-                lock (clock) payload = active ? CurrentActivity() : null;
+                lock (profile.Gate) {
+                    var current = quitting ? null : CurrentActivity();
+                    preview = current as Dictionary<string, object>;
+                    if (reconnect) { rpc.Close(); reconnect = false; }
+                    payload = active ? current : null;
+                }
                 var key = payload == null ? null : Json.Serialize(payload);
                 if (key == published && refreshed != default(DateTime) && (key == null || (rpc.Connected && DateTime.UtcNow - refreshed < TimeSpan.FromMinutes(1)))) return;
                 if (payload == null) {
                     if (rpc.Connected) rpc.Set(null);
                     rpc.Close();
                     published = null;
+                    discordConnected = false;
                     refreshed = DateTime.UtcNow;
                     File.WriteAllText(State, "Cleared");
                 } else {
                     var ack = rpc.Set(payload);
+                    discordConnected = ack;
                     published = ack ? key : null;
                     refreshed = DateTime.UtcNow;
                     File.WriteAllText(State, ack ? key : "Discord unavailable");
@@ -197,6 +218,10 @@ sealed class Presence : ApplicationContext
         } catch (IOException) {}
         catch (UnauthorizedAccessException) {}
         finally { updating = false; }
+        if (notice != null) {
+            icon.ShowBalloonTip(3500, "Achievement unlocked", notice, ToolTipIcon.None);
+            notice = null;
+        }
         if (active != (enabled && !quitting) || (quitting && published != null)) { Update(); return; }
         if (quitting) {
             timer.Stop();
@@ -238,7 +263,7 @@ sealed class Presence : ApplicationContext
         var now = DateTimeOffset.UtcNow;
         long start = clock.Observe(codex, openCode, now.ToUnixTimeSeconds());
         if (codex == 0 && openCode == 0) return start == 0 ? null : lastActivity;
-        string codexModel = null, openModel = null;
+        string codexModel = null, openModel = null, codexId = null, openId = null;
         WorkState codexWork = null, openWork = null;
         if (codex != 0) {
             var root = Path.Combine(Home, ".codex");
@@ -252,12 +277,31 @@ sealed class Presence : ApplicationContext
                 "select printf('%d,%d', coalesce(max(coalesce(x.completed_at,x.started_at))*1000,0), coalesce(max(case when " + busy + " then 1 else 0 end),0))" + shared));
             if (codexWork != null) {
                 var model = Database.One(path, attach,
-                    "select t.model || '|' || coalesce(t.reasoning_effort,'')" + shared + " order by (" + busy + ") desc, coalesce(x.completed_at,x.started_at) desc, x.started_at desc, x.turn_id desc limit 1");
+                    "select t.model || '|' || coalesce(t.reasoning_effort,'') || '|' || x.turn_id" + shared + " order by (" + busy + ") desc, coalesce(x.completed_at,x.started_at) desc, x.started_at desc, x.turn_id desc limit 1");
                 if (model != null) {
                     var fields = model.Split('|');
-                    codexModel = WithEffort(ModelLabel(CodexModels, fields[0]), fields.Length == 2 ? fields[1] : null);
+                    codexId = fields[0];
+                    codexModel = WithEffort(ModelLabel(CodexModels, fields[0]), fields.Length == 3 ? fields[1] : null);
+                    Guid turn;
+                    if (codexModel != null && fields.Length == 3 && Guid.TryParseExact(fields[2], "D", out turn)) {
+                        const string tierKey = "'\"service_tier\":\"'";
+                        var tier = Database.One(Path.Combine(root, "logs_2.sqlite"), null,
+                            "select substr(feedback_log_body,instr(feedback_log_body," + tierKey + ")+16,16)" +
+                            " from (select feedback_log_body from logs where target='feedback_tags' order by id desc limit 256)" +
+                            " where instr(feedback_log_body,'turn_id=" + turn.ToString("D") + "')>0" +
+                            " and instr(feedback_log_body," + tierKey + ")>0 limit 1");
+                        codexModel = WithSpeed(codexModel, tier == null ? null : tier.Split('"')[0]);
+                    }
                 }
             }
+        }
+        if (codex != 0) {
+            var root = Path.Combine(Home, ".codex");
+            var history = new Uri(Path.Combine(root, "thread_history_1.sqlite")).AbsoluteUri + "?mode=ro";
+            Collect("Codex", Path.Combine(root, "state_5.sqlite"), "attach database '" + history.Replace("'", "''") + "' as hist",
+                "select t.model as model,x.started_at as started,coalesce(x.completed_at," + now.ToUnixTimeSeconds() +
+                ") as ended from threads t join hist.thread_turns x on x.thread_id=t.id where t.attached_thread_parent_id is null and x.started_at >= " +
+                codex + " and (x.completed_at is not null or x.status='inProgress')", CodexModels, now.ToUnixTimeSeconds());
         }
         if (openCode != 0) {
             var shared = " from session_v2 where parent_id is null and time_archived is null and time_busy>=" + (openCode * 1000);
@@ -271,8 +315,10 @@ sealed class Presence : ApplicationContext
             if (model != null) {
                 try {
                     var fields = Json.Deserialize<Dictionary<string, string>>(model);
-                    if (fields.ContainsKey("providerID") && fields.ContainsKey("id"))
-                        openModel = ModelLabel(OpenModels, fields["providerID"] + "/" + fields["id"]);
+                    if (fields.ContainsKey("providerID") && fields.ContainsKey("id")) {
+                        openId = fields["providerID"] + "/" + fields["id"];
+                        openModel = ModelLabel(OpenModels, openId);
+                    }
                     string variant;
                     if (fields.TryGetValue("variant", out variant))
                         openModel = WithEffort(openModel, variant == "fast" && openModel == "Qwen4" ? "low" : variant);
@@ -280,8 +326,22 @@ sealed class Presence : ApplicationContext
                 catch (InvalidOperationException) {}
             }
         }
+        if (openCode != 0) Collect("OpenCode", Path.Combine(Home, ".local", "share", "opencode", "opencode.db"), null,
+            "select json_extract(model,'$.providerID') || '/' || json_extract(model,'$.id') as model,time_busy/1000 as started," +
+            "case when time_busy>coalesce(time_idle,0) then " + now.ToUnixTimeSeconds() +
+            " else time_idle/1000 end as ended from session_v2 where parent_id is null and time_busy >= " + openCode * 1000,
+            OpenModels, now.ToUnixTimeSeconds());
         lastActivity = Activity(codex, openCode, codexWork, openWork, codexModel, openModel, start, now.ToUnixTimeMilliseconds());
+        previewIds = new[] { codexId, openId };
+        Decorate((Dictionary<string, object>)lastActivity, previewIds);
         return lastActivity;
+    }
+
+    internal static string WithSpeed(string model, string tier)
+    {
+        if (tier == "ultrafast") return model + " · Ultrafast";
+        if (tier == "fast" || tier == "priority") return model + " · Fast";
+        return model;
     }
 
     internal static string WithEffort(string model, string effort)
@@ -297,7 +357,10 @@ sealed class Presence : ApplicationContext
     static string ModelLabel(Dictionary<string, string> names, string key)
     {
         string label;
-        return key != null && names.TryGetValue(key, out label) ? label : null;
+        if (key == null) return null;
+        if (names.TryGetValue(key, out label)) return label;
+        var id = key.Substring(key.LastIndexOf('/') + 1);
+        return System.Text.RegularExpressions.Regex.IsMatch(id, @"^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$") ? id : null;
     }
 
     internal sealed class WorkState
@@ -344,7 +407,7 @@ sealed class Presence : ApplicationContext
         if (!openCode) openModel = null;
         var models = codexModel == null ? openModel : openModel == null ? codexModel : codexModel + " + " + openModel;
         if (idle) activity["details"] = "All agents are asleep…";
-        else if (models != null) activity["details"] = "Collaborating with: " + models;
+        else if (models != null) activity["details"] = models;
         return activity;
     }
 

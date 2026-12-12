@@ -1,0 +1,1 @@
+{"name":"coding-presence-desktop","version":"2.0.0","private":true,"type":"module","scripts":{"build":"tsc --noEmit && vite build"},"dependencies":{"@phosphor-icons/react":"^2.1.10","@tauri-apps/api":"^2","lucide-react":"^0.468","react":"^19","react-dom":"^19"},"devDependencies":{"@types/react":"^19","@types/react-dom":"^19","typescript":"^5.8","vite":"^6"}}

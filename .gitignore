@@ -6,3 +6,7 @@
 status.txt
 disabled
 language
+desktop/node_modules/
+desktop/dist/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
