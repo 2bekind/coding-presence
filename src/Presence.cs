@@ -14,8 +14,8 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-[assembly: AssemblyVersion("1.0.2.0")]
-[assembly: AssemblyFileVersion("1.0.2.0")]
+[assembly: AssemblyVersion("1.0.3.0")]
+[assembly: AssemblyFileVersion("1.0.3.0")]
 
 sealed class Presence : ApplicationContext
 {
@@ -250,9 +250,9 @@ sealed class Presence : ApplicationContext
             var attach = "attach database '" + history.Replace("'", "''") + "' as hist";
             codexWork = WorkState.Parse(Database.One(path, attach,
                 "select printf('%d,%d', coalesce(max(coalesce(x.completed_at,x.started_at))*1000,0), coalesce(max(case when " + busy + " then 1 else 0 end),0))" + shared));
-            if (codexWork != null && codexWork.Active) {
+            if (codexWork != null) {
                 var model = Database.One(path, attach,
-                    "select distinct t.model || '|' || coalesce(t.reasoning_effort,'')" + shared + " and " + busy + " limit 2");
+                    "select t.model || '|' || coalesce(t.reasoning_effort,'')" + shared + " order by (" + busy + ") desc, coalesce(x.completed_at,x.started_at) desc, x.started_at desc, x.turn_id desc limit 1");
                 if (model != null) {
                     var fields = model.Split('|');
                     codexModel = WithEffort(ModelLabel(CodexModels, fields[0]), fields.Length == 2 ? fields[1] : null);
@@ -265,8 +265,8 @@ sealed class Presence : ApplicationContext
             var path = Path.Combine(Home, ".local", "share", "opencode", "opencode.db");
             openWork = WorkState.Parse(Database.One(path, null,
                 "select printf('%d,%d', coalesce(max(max(time_busy,coalesce(time_idle,0))),0), coalesce(max(case when " + busy + " then 1 else 0 end),0))" + shared));
-            var model = openWork != null && openWork.Active
-                ? Database.One(path, null, "select distinct model" + shared + " and " + busy + " and model is not null limit 2")
+            var model = openWork != null
+                ? Database.One(path, null, "select model" + shared + " order by (" + busy + ") desc, max(time_busy,coalesce(time_idle,0)) desc, time_busy desc, id desc limit 1")
                 : null;
             if (model != null) {
                 try {
@@ -337,7 +337,7 @@ sealed class Presence : ApplicationContext
         var assets = new Dictionary<string, string> { { "large_image", openCodePrimary ? OpenCodeIcon : CodexIcon } };
         if (codex && openCode) assets["small_image"] = openCodePrimary ? CodexIcon : OpenCodeIcon;
         var activity = new Dictionary<string, object> {
-            { "name", idle ? "Coding After Hours" : codex && openCode ? (openCodePrimary ? "OpenCode & Codex" : "Codex & OpenCode") : codex ? "Codex" : "OpenCode" },
+            { "name", codex && openCode ? (openCodePrimary ? "OpenCode & Codex" : "Codex & OpenCode") : codex ? "Codex" : "OpenCode" },
             { "type", 0 }, { "assets", assets }, { "timestamps", new { start = startedAt } }
         };
         if (!codex) codexModel = null;
