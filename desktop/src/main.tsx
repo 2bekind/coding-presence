@@ -16,7 +16,7 @@ type Snapshot = { enabled:boolean;connected:boolean;language:string;startup:bool
 const pages = ['overview','models','badges','stats','preview','appearance','settings'] as const;
 type Page = typeof pages[number];
 const terms: Record<string,[string,string]> = {
- overview:['Overview','Обзор'], models:['Model personalization','Метки моделей'], badges:['Badge collection','Коллекция достижений'],
+ overview:['Overview','Обзор'], models:['Model personalization','Метки моделей'], badges:['Badge collection','Достижения'],
  stats:['Usage statistics','Статистика'], preview:['Live preview','Предпросмотр'], appearance:['Appearance','Оформление'],settings:['Settings','Настройки'],
  enabled:['Rich Presence','Активность Discord'], online:['Discord connected','Discord подключён'],offline:['Discord disconnected','Discord не подключён'],
  current:['Current presence','Текущая активность'], reconnect:['Reconnect Discord','Переподключить Discord'],quit:['Exit','Выход'],
@@ -39,8 +39,7 @@ const terms: Record<string,[string,string]> = {
  noBadges:['No badges match this filter.','Нет меток с выбранным фильтром.'],
  challenge:['Next milestones','Ближайшие достижения'], grid:['Grid','Галерея'], list:['List','Список'], earned:['Earned','Получено'], condition:['Unlock condition','Условие получения'],
  community:['Community achievement statistics','Общая статистика достижений'],
- communityHint:['Share unlocked achievement IDs and a random installation ID. Turning this off removes your contribution.','Делиться ID полученных достижений и случайным ID установки. При отключении ваш вклад удалится.'],
- communityPending:['Removing your contribution…','Удаляем ваш вклад…'],
+ communityHint:['Automatically shares earned achievement IDs and a random installation ID.','Автоматически отправляет ID полученных достижений и случайный ID установки.'],
  communityEarned:['of participants earned this','участников получили'],
  communityModels:['of participants earned this on any model','участников получили на любой модели'],
  communityEmpty:['No community data yet','Пока нет данных участников'],
@@ -150,7 +149,7 @@ function App(){
  {page==='stats'&&<>{metrics(s.total)}<div className="metadata"><span>{t('first')} <b>{s.total.first??'—'}</b></span><span>{t('last')} <b>{s.total.last??'—'}</b></span><span>{t('top')} <b>{s.top??'—'}</b></span></div><h2>{t('graph')}</h2><div className="graph">{s.total.graph.map(d=><Tip text={d.date+' · '+hours(d.seconds)} key={d.date}><i style={{height:Math.max(3,76*d.seconds/Math.max(1,...s.total.graph.map(x=>x.seconds)) )}}/></Tip>)}</div><h2>{t('total')}</h2><section>{Object.entries({Codex:s.codex,OpenCode:s.openCode,...Object.fromEntries(ids.map(k=>[s.Models[k],s.perModel[k]]))}).map(([name,u])=><article className="entry" key={name}><Clock size={17}/><div className="entry-copy"><strong>{name}</strong><p>{t('days')}: {u.days} · {t('streak')}: {u.current} · {t('best')}: {u.record}</p></div><b>{hours(u.seconds)}</b></article>)}</section></>}
  {page==='preview'&&<><p>{t('rpc')}</p>{preview}<button className="guide-button" title={t('guide')} onClick={()=>void call('openGuide')}>Info</button></>}
  {page==='appearance'&&<><section>{rowSwitch(t('descriptions'),t('descHint'),s.Descriptions,()=>settings('descriptions',s.Descriptions))}</section></>}
- {page==='settings'&&<><section>{rowSwitch(t('enabled'),'',s.enabled,()=>void call('toggle'))}{rowSwitch(t('startup'),t('startupHint'),s.startup,()=>void call('startup',{value:!s.startup}))}{rowSwitch(t('notifications'),t('notifyHint'),s.Notifications,()=>settings('notifications',s.Notifications))}{rowSwitch(t('auto'),t('autoHint'),s.AutoShow,()=>settings('autoShow',s.AutoShow))}{rowSwitch(t('community'),t(community.withdrawalPending?'communityPending':'communityHint'),community.participating,community.toggle)}<div className="setting"><strong>{t('language')}</strong><Pick value={s.language} options={ [['en','English'],['ru','Русский']] } change={value=>void call('language',{value})} label={t('language')}/></div></section><h2>{t('categories')}</h2><section>{['Personal','Model','Activity','Streaks','Milestones','Special'].map(key=><React.Fragment key={key}>{rowSwitch(t(key),'',!s.Hidden.includes(key),()=>void call('category',{key,value:s.Hidden.includes(key)}))}</React.Fragment>)}</section></>}
+ {page==='settings'&&<><section>{rowSwitch(t('enabled'),'',s.enabled,()=>void call('toggle'))}{rowSwitch(t('startup'),t('startupHint'),s.startup,()=>void call('startup',{value:!s.startup}))}{rowSwitch(t('notifications'),t('notifyHint'),s.Notifications,()=>settings('notifications',s.Notifications))}{rowSwitch(t('auto'),t('autoHint'),s.AutoShow,()=>settings('autoShow',s.AutoShow))}<div className="setting"><div><strong>{t('community')}</strong><p>{t('communityHint')}</p></div></div><div className="setting"><strong>{t('language')}</strong><Pick value={s.language} options={ [['en','English'],['ru','Русский']] } change={value=>void call('language',{value})} label={t('language')}/></div></section><h2>{t('categories')}</h2><section>{['Personal','Model','Activity','Streaks','Milestones','Special'].map(key=><React.Fragment key={key}>{rowSwitch(t(key),'',!s.Hidden.includes(key),()=>void call('category',{key,value:s.Hidden.includes(key)}))}</React.Fragment>)}</section></>}
  </>}</main></div></div>;
 }
 function hours(seconds:number){return Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(seconds/3600)+' h';}
