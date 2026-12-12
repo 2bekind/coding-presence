@@ -10,7 +10,7 @@ using System.Windows.Forms;
 
 sealed partial class Presence
 {
-    const string AchievementGuide = "https://2bekind.github.io/coding-presence/";
+    const string AchievementGuide = "https://2bekind.github.io/coding-presence/achievements/";
     readonly Profile profile = new Profile(Path.Combine(Data, "profile.json"));
     readonly Dictionary<string,long> collected = new Dictionary<string,long>();
     Dictionary<string,object> preview;

@@ -28,7 +28,7 @@ Right-click the tray icon to open model personalization, the achievement collect
 
 Usage tracking starts when the profile is created. It counts agent work intervals from local metadata. Concurrent work is counted once in combined totals. Calendar days use the current Windows time zone.
 
-[Achievement guide](https://2bekind.github.io/coding-presence/)
+[Achievement guide](https://2bekind.github.io/coding-presence/achievements/)
 
 Achievement percentages count participating installations that earned a badge at least once. Participation is off by default. When enabled in Settings, the desktop app shares a random installation ID and the IDs of earned achievements with the community statistics service. Turning it off withdraws that installation's contribution when the service is reachable.
 
