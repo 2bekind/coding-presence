@@ -102,6 +102,9 @@ sealed partial class Presence
                 if(field=="move")MoveBadge(unlocked.Select(a=>profile.Preference(a,target)),prefs,Flag(request,"value")?1:-1);
                 break;
             case "snapshot": return Snapshot();
+            case "openGuide":
+                using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(AchievementGuide) { UseShellExecute = true })) { }
+                return Snapshot();
             default: throw new ArgumentException("Unknown command");
         }
         profile.Save();

@@ -24,7 +24,11 @@ h1,h2,p{margin:0}h1{font-size:27px;font-weight:630;letter-spacing:-.7px;margin-b
 .achievement-emblem .accent{stroke:#898989;stroke-width:.75}.achievement-emblem .corner{stroke:#c0c0c0;stroke-width:1.45}
 .emblem-center{position:absolute;inset:0;display:grid;place-items:center}.emblem-center svg{width:48%;height:48%}
 .achievement-emblem.sealed{color:#838383}.sealed .outer,.sealed .accent{stroke:#4e4e4e}.sealed .inner,.sealed .ring{stroke:#353535}.sealed .corner{stroke:#5a5a5a}
-.emblem-lock{position:absolute;bottom:5px;right:5px;display:grid;place-items:center;width:17px;height:17px;border-radius:50%;border:1px solid #494949;background:var(--surface);color:#aaa}
+.emblem-lock{position:absolute;left:81%;top:78%;transform:translate(-50%,-50%);display:grid;place-items:center;width:19%;height:19%;border-radius:4px;background:var(--surface);color:#a7a7a7}
+.emblem-lock svg{width:74%;height:74%}
+.community-stat{display:flex;align-items:baseline;gap:6px;color:var(--secondary);font-size:11px;margin:9px 0 0}
+.community-stat strong{color:var(--text);font-size:12px;font-variant-numeric:tabular-nums}
+.guide-button{margin-top:12px}
 
 .achievement-dialog{width:min(380px,calc(100% - 28px));color:var(--text);background:var(--surface);border:1px solid #393939;border-radius:13px;padding:0;box-shadow:0 12px 38px #000b}
 .achievement-dialog::backdrop{background:#0009}.achievement-sheet{padding:21px;position:relative}.sheet-close{position:absolute;top:10px;right:10px}

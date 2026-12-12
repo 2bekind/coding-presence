@@ -30,6 +30,8 @@ Usage tracking starts when the profile is created. It counts agent work interval
 
 [Achievement guide](https://2bekind.github.io/coding-presence/)
 
+Achievement percentages count participating installations that earned a badge at least once. Participation is off by default. When enabled in Settings, the desktop app shares a random installation ID and the IDs of earned achievements with the community statistics service. Turning it off withdraws that installation's contribution when the service is reachable.
+
 ## Support
 
 [Report an issue](https://github.com/2bekind/coding-presence/issues/new/choose) · [Support the developer](https://github.com/2bekind/codex-switch#support-with-usdt)

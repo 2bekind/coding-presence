@@ -10,6 +10,7 @@ using System.Windows.Forms;
 
 sealed partial class Presence
 {
+    const string AchievementGuide = "https://2bekind.github.io/coding-presence/";
     readonly Profile profile = new Profile(Path.Combine(Data, "profile.json"));
     readonly Dictionary<string,long> collected = new Dictionary<string,long>();
     Dictionary<string,object> preview;
@@ -52,7 +53,7 @@ sealed partial class Presence
         bool idle = activity.ContainsKey("details") && (string)activity["details"] == "All agents are asleep…";
         previewBadges = Profile.Fit(profile.Badges(ids, idle), out line);
         if (line.Length >= 2) activity["state"] = line;
-        activity["buttons"] = new[] { new { label = "Info", url = "https://2bekind.github.io/coding-presence/" } };
+        activity["buttons"] = new[] { new { label = "Info", url = AchievementGuide } };
         if (activity.ContainsKey("details") && Encoding.UTF8.GetByteCount((string)activity["details"]) > 127) {
             var first = ((string)activity["details"]).Split(new[] { " + " }, StringSplitOptions.None)[0];
             if (Encoding.UTF8.GetByteCount(first) <= 127) activity["details"] = first + (Encoding.UTF8.GetByteCount(first) <= 122 ? " · +1" : "");

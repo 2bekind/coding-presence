@@ -1,10 +1,10 @@
 import {useEffect,useRef,type ReactNode} from 'react';
-import {Lock,X} from 'lucide-react';
+import {X} from 'lucide-react';
 
 import {
  ArrowCounterClockwiseIcon, CalendarIcon, CompassIcon, CpuIcon, CrownIcon, DiamondIcon, FireIcon,
  FootprintsIcon, HeartIcon, HourglassIcon, InfinityIcon, LightningIcon, LinkIcon, MedalIcon,
- MoonStarsIcon, RankingIcon, SunHorizonIcon, TrophyIcon
+ LockSimpleIcon, MoonStarsIcon, RankingIcon, SunHorizonIcon, TrophyIcon
 } from '@phosphor-icons/react';
 
 const achievementIcons = {
@@ -33,7 +33,7 @@ export function AchievementEmblem({id,level,rarity=0}:{id:string;level:number;ra
   {tier>=1&&<path className="accent" d="m40 9 4 4-4 4-4-4z M40 63l4 4-4 4-4-4z M13 30h5m44 0h5M13 50h5m44 0h5"/>}
   {tier>=2&&<path className="corner" d="m8 29 0-8 7-4m50 0 7 4v8m0 22v8l-7 4m-50 0-7-4v-8 M35 6l5-3 5 3m-10 68 5 3 5-3"/>}
   {tier>=3&&<><circle className="ring" cx="40" cy="40" r="26" strokeDasharray="2 3"/><path className="accent" d="M3 32v16m74-16v16M20 13l8-5m24 0 8 5M20 67l8 5m24 0 8-5"/></>}
- </svg><span className="emblem-center"><AchievementIcon id={id} size={38}/></span>{!level&&<span className="emblem-lock"><Lock size={10}/></span>}</span>;
+ </svg><span className="emblem-center"><AchievementIcon id={id} size={38}/></span>{!level&&<span className="emblem-lock"><LockSimpleIcon weight="bold"/></span>}</span>;
 }
 export function AchievementDetails({title,close,children}:{title:string;close:()=>void;children:ReactNode}){
  const dialog=useRef<HTMLDialogElement>(null);

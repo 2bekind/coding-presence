@@ -6,6 +6,7 @@ import {getCurrentWindow} from '@tauri-apps/api/window';
 import {Activity, ArrowDown, ArrowUp, BarChart3, Calendar, ChevronDown, Clock, Diamond, Eye, Flame, Heart, Infinity as Infinite, LayoutGrid, Link, Lock, Maximize, Minus, Moon, Orbit, Pin, Plus, Power, RefreshCw, Settings, Star, Sun, Tag, Trash2, Trophy, X, Zap, Crown} from 'lucide-react';
 import mark from '../src-tauri/icons/icon.png';
 import { AchievementEmblem, AchievementDetails, AchievementIcon } from './AchievementEmblem';
+import { communityPercent, useCommunity } from './community';
 import './style.css';
 
 type Badge = {Hint?:string;Name:string; Short:string; Description:string; Icon:string; Visible:boolean; Pinned:boolean; Order:number};
@@ -34,9 +35,17 @@ const terms: Record<string,[string,string]> = {
  categories:['Visible categories','Видимые категории'], graph:['Last 28 days','Последние 28 дней'], level:['Level','Уровень'],
  Personal:['Personal','Личные'],Model:['Model','Модели'],Activity:['Activity','Активность'],Streaks:['Streaks','Серии'],Milestones:['Milestones','Рубежи'],Special:['Special','Особые'],
  minimize:['Minimize','Свернуть'],max:['Maximize','Развернуть'],close:['Close','Закрыть'], loading:['Connecting…','Подключение…'],
- rpc:['The same fields sent to Discord.','Поля, которые утилита отправляет в Discord.'],
+ rpc:['The same fields sent to Discord.','Поля, которые утилита отправляет в Discord.'], guide:['Achievement guide','Справочник достижений'],
  noBadges:['No badges match this filter.','Нет меток с выбранным фильтром.'],
- challenge:['Next milestones','Ближайшие достижения'], grid:['Grid','Галерея'], list:['List','Список'], earned:['Earned','Получено'], condition:['Unlock condition','Условие получения']
+ challenge:['Next milestones','Ближайшие достижения'], grid:['Grid','Галерея'], list:['List','Список'], earned:['Earned','Получено'], condition:['Unlock condition','Условие получения'],
+ community:['Community achievement statistics','Общая статистика достижений'],
+ communityHint:['Share unlocked achievement IDs and a random installation ID. Turning this off removes your contribution.','Делиться ID полученных достижений и случайным ID установки. При отключении ваш вклад удалится.'],
+ communityPending:['Removing your contribution…','Удаляем ваш вклад…'],
+ communityEarned:['of participants earned this','участников получили'],
+ communityModels:['of participants earned this on any model','участников получили на любой модели'],
+ communityEmpty:['No community data yet','Пока нет данных участников'],
+ communityUnavailable:['Community statistics unavailable','Общая статистика недоступна'],
+ communityLoading:['Loading community statistics…','Загружаем общую статистику…']
 };
 const awardRu:Record<string,[string,string]> = {
  first:['Первые шаги','Первый день работы с агентом'],fire:['На волне','Работай с агентами несколько дней подряд'],
@@ -70,6 +79,10 @@ function App(){
  const [awardKey,setAwardKey]=useState<string|null>(null);
  const [category,setCategory]=useState('all');
  const [model,setModel]=useState('');const [scope,setScope]=useState('');const [filter,setFilter]=useState('all');
+ const scoped=s?.awards.filter(a=>(a.model??'')===scope)??[];
+ const detail=page==='badges'?scoped.find(a=>a.key===awardKey):undefined;
+ const sharedAwards=s&&[...new Set(s.awards.filter(a=>a.level>0&&!a.dynamic).map(a=>a.id))].sort().join(' ');
+ const community=useCommunity(!tray,sharedAwards,!!detail&&!detail.dynamic);
  const [draft,setDraft]=useState<{index:number;badge:Badge}|null>(null);const [preset,setPreset]=useState('0');
  const t=(key:string)=>terms[key]?.[s?.language==='ru'?1:0]??key;
  const awardName=(a:Award)=>s?.language==='ru'?(awardRu[a.id]?.[0]??a.name):a.name;
@@ -102,9 +115,7 @@ function App(){
    <div className="tray-group">{(['models','badges','stats','appearance'] as Page[]).map(p=>{const Icon=routeIcons[p];return <button key={p} onClick={()=>nav(p)}><Icon size={16}/>{t(p)}{p==='badges'&&<small>{s?.awards.filter(a=>a.level>0).length??0}</small>}</button>;})}</div>
    <div className="tray-current"><label>{t('current')}</label>{current}</div>
    <div className="tray-group"><button onClick={()=>nav('settings')}><Settings size={16}/>{t('settings')}</button><button onClick={()=>void call('reconnect')}><RefreshCw size={16}/>{t('reconnect')}</button><button onClick={()=>void invoke('exit_app')}><Power size={16}/>{t('quit')}</button></div>{error&&<small role="alert">{error}</small>}</div>;
- const scoped=s?.awards.filter(a=>(a.model??'')===scope)??[];
  const unlocked=scoped.filter(a=>a.level>0).length;
- const detail=page==='badges'?scoped.find(a=>a.key===awardKey):undefined;
  const rarity=(a:Award)=>['legend','endless'].includes(a.id)?3:['master','veteran','anniversary'].includes(a.id)?2:['diamond','dedicated','power','comeback'].includes(a.id)?1:0;
  const selected=scoped.filter(a=>(category==='all'||category===a.category) && (filter==='all'||(filter==='unlocked'&&a.level>0)||(filter==='locked'&&!a.level)||(filter==='visible'&&a.level>0&&a.visible&&!s?.Hidden.includes(a.category)))).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||a.order-b.order);
  const awardRow=(a:Award,controls=true)=><article key={a.key} className={'entry '+(!a.level?'locked':'')}><div className="symbol"><AchievementIcon id={a.id}/></div><div className="entry-copy"><strong>{awardName(a)}</strong><p>{awardHint(a)}</p><div className="progress"><progress aria-label={awardName(a)} max={a.target} value={Math.min(a.progress,a.target)}/><small>{a.progress} / {a.target}{a.level>0?' · '+t('level')+' '+a.level:''}{a.earned?' · '+a.earned:''}</small></div></div>{controls&&<div className="actions">{a.level>0?<><Switch value={a.visible} label={awardName(a)} toggle={()=>void call('award',{model:scope,key:a.key,field:'visible',value:!a.visible})}/>{icons(Pin,t(a.pinned?'unpin':'pin'),()=>void call('award',{model:scope,key:a.key,field:'pinned',value:!a.pinned}))}{icons(ArrowUp,t('up'),()=>void call('award',{model:scope,key:a.key,field:'move',value:false}))}{icons(ArrowDown,t('down'),()=>void call('award',{model:scope,key:a.key,field:'move',value:true}))}</>:<Lock size={15}/>}</div>}</article>;
@@ -130,13 +141,16 @@ function App(){
  <h2>{awardName(detail)}</h2><p>{t(detail.category)} · {detail.level?t('level')+' '+detail.level:t('locked')}</p>
  <div className="sheet-condition"><strong>{t('condition')}</strong><p>{awardHint(detail)}</p></div>
  <div className="progress"><progress aria-label={awardName(detail)} max={detail.target} value={Math.min(detail.progress,detail.target)}/><small>{detail.progress} / {detail.target}</small></div>
+ {!detail.dynamic&&<div className="community-stat" aria-live="polite">
+ {community.totals&&community.totals.participants>0?<><strong>{communityPercent(community.totals.earned[detail.id]??0,community.totals.participants,s.language)}</strong>{t(detail.model?'communityModels':'communityEarned')}</>:t(community.loading?'communityLoading':community.totals?'communityEmpty':'communityUnavailable')}
+ </div>}
  {detail.earned&&<p>{t('earned')} · {detail.earned}</p>}
  {detail.level>0&&<div className="actions sheet-actions"><Switch label={t('visible')} value={detail.visible} toggle={()=>void call('award',{model:scope,key:detail.key,field:'visible',value:!detail.visible})}/><span>{t('visible')}</span>{icons(Pin,t(detail.pinned?'unpin':'pin'),()=>void call('award',{model:scope,key:detail.key,field:'pinned',value:!detail.pinned}))}{icons(ArrowUp,t('up'),()=>void call('award',{model:scope,key:detail.key,field:'move',value:false}))}{icons(ArrowDown,t('down'),()=>void call('award',{model:scope,key:detail.key,field:'move',value:true}))}</div>}
  </AchievementDetails>}</>}
  {page==='stats'&&<>{metrics(s.total)}<div className="metadata"><span>{t('first')} <b>{s.total.first??'—'}</b></span><span>{t('last')} <b>{s.total.last??'—'}</b></span><span>{t('top')} <b>{s.top??'—'}</b></span></div><h2>{t('graph')}</h2><div className="graph">{s.total.graph.map(d=><Tip text={d.date+' · '+hours(d.seconds)} key={d.date}><i style={{height:Math.max(3,76*d.seconds/Math.max(1,...s.total.graph.map(x=>x.seconds)) )}}/></Tip>)}</div><h2>{t('total')}</h2><section>{Object.entries({Codex:s.codex,OpenCode:s.openCode,...Object.fromEntries(ids.map(k=>[s.Models[k],s.perModel[k]]))}).map(([name,u])=><article className="entry" key={name}><Clock size={17}/><div className="entry-copy"><strong>{name}</strong><p>{t('days')}: {u.days} · {t('streak')}: {u.current} · {t('best')}: {u.record}</p></div><b>{hours(u.seconds)}</b></article>)}</section></>}
- {page==='preview'&&<><p>{t('rpc')}</p>{preview}</>}
+ {page==='preview'&&<><p>{t('rpc')}</p>{preview}<button className="guide-button" title={t('guide')} onClick={()=>void call('openGuide')}>Info</button></>}
  {page==='appearance'&&<><section>{rowSwitch(t('descriptions'),t('descHint'),s.Descriptions,()=>settings('descriptions',s.Descriptions))}</section></>}
- {page==='settings'&&<><section>{rowSwitch(t('enabled'),'',s.enabled,()=>void call('toggle'))}{rowSwitch(t('startup'),t('startupHint'),s.startup,()=>void call('startup',{value:!s.startup}))}{rowSwitch(t('notifications'),t('notifyHint'),s.Notifications,()=>settings('notifications',s.Notifications))}{rowSwitch(t('auto'),t('autoHint'),s.AutoShow,()=>settings('autoShow',s.AutoShow))}<div className="setting"><strong>{t('language')}</strong><Pick value={s.language} options={ [['en','English'],['ru','Русский']] } change={value=>void call('language',{value})} label={t('language')}/></div></section><h2>{t('categories')}</h2><section>{['Personal','Model','Activity','Streaks','Milestones','Special'].map(key=><React.Fragment key={key}>{rowSwitch(t(key),'',!s.Hidden.includes(key),()=>void call('category',{key,value:s.Hidden.includes(key)}))}</React.Fragment>)}</section></>}
+ {page==='settings'&&<><section>{rowSwitch(t('enabled'),'',s.enabled,()=>void call('toggle'))}{rowSwitch(t('startup'),t('startupHint'),s.startup,()=>void call('startup',{value:!s.startup}))}{rowSwitch(t('notifications'),t('notifyHint'),s.Notifications,()=>settings('notifications',s.Notifications))}{rowSwitch(t('auto'),t('autoHint'),s.AutoShow,()=>settings('autoShow',s.AutoShow))}{rowSwitch(t('community'),t(community.withdrawalPending?'communityPending':'communityHint'),community.participating,community.toggle)}<div className="setting"><strong>{t('language')}</strong><Pick value={s.language} options={ [['en','English'],['ru','Русский']] } change={value=>void call('language',{value})} label={t('language')}/></div></section><h2>{t('categories')}</h2><section>{['Personal','Model','Activity','Streaks','Milestones','Special'].map(key=><React.Fragment key={key}>{rowSwitch(t(key),'',!s.Hidden.includes(key),()=>void call('category',{key,value:s.Hidden.includes(key)}))}</React.Fragment>)}</section></>}
  </>}</main></div></div>;
 }
 function hours(seconds:number){return Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(seconds/3600)+' h';}

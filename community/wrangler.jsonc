@@ -1,0 +1,13 @@
+{
+  "name": "coding-presence-achievements",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-09-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {"enabled": false},
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "coding-presence-achievements",
+    "database_id": "7eb2ab41-7436-4ef9-bca6-7fa12965af4c"
+  }]
+}
