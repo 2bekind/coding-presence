@@ -122,16 +122,34 @@ internal sealed class Profile
     internal static readonly string[] Standard = { "Favorite", "Daily Driver", "Deep Thinker", "Speed Demon", "Creative Choice", "Experimental" };
     internal static readonly string[] Icons = { "heart", "link", "flame", "bolt", "star", "orbit" };
     static readonly int[] Streaks = { 3, 7, 14, 30, 60, 100, 365 };
-    internal Profile(string file)
+    internal static Profile Open(string home, string legacyDirectory)
+    {
+        var directory = Path.Combine(home, ".coding-presence");
+        Directory.CreateDirectory(directory);
+        var file = Path.Combine(directory, "profile.json");
+        if (File.Exists(file) || File.Exists(file + ".bak")) return new Profile(file);
+
+        var legacy = new List<string> { Path.Combine(legacyDirectory, "profile.json") };
+        var packages = Path.Combine(Path.GetDirectoryName(legacyDirectory), "Packages");
+        if (Directory.Exists(packages)) {
+            foreach (var package in Directory.EnumerateDirectories(packages, "OpenAI.Codex_*"))
+                legacy.Add(Path.Combine(package, @"LocalCache\Local\CodingPresence\profile.json"));
+        }
+        return new Profile(file, legacy.SelectMany(path => new[] { new FileInfo(path), new FileInfo(path + ".bak") })
+            .Where(info => info.Exists).OrderByDescending(info => info.LastWriteTimeUtc).Select(info => info.FullName));
+    }
+
+    internal Profile(string file, IEnumerable<string> legacy = null)
     {
         this.file = file;
-        foreach (string candidate in new[] { file, file + ".bak" }) {
+        foreach (string candidate in new[] { file, file + ".bak" }.Concat(legacy ?? Enumerable.Empty<string>())) {
             try { Data = json.Deserialize<Ledger>(File.ReadAllText(candidate)); if (Data != null) break; }
             catch (IOException) {} catch (UnauthorizedAccessException) {} catch (ArgumentException) {} catch (InvalidOperationException) {}
         }
         if (Data == null) Data = new Ledger();
-        saved = json.Serialize(Data);
+        if (File.Exists(file)) saved = json.Serialize(Data);
         if (Data.Since == 0) { Data.Since = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Save(); }
+        else if (saved == null) Save();
     }
 
     internal void Save()
